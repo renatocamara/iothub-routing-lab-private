@@ -30,11 +30,11 @@ create_pe "pe-$HUB"   "$(hub_id)"   iotHub    "$ZONE_IOTHUB" "$ZONE_SERVICEBUS"
 create_pe "pe-$EH_NS" "$(eh_ns_id)" namespace "$ZONE_SERVICEBUS"
 
 echo "IoT Hub: public network access Disabled"
-az resource update --ids "$(hub_id)" --set properties.publicNetworkAccess=Disabled -o none
+az iot hub update -n "$HUB" -g "$RG" --set properties.publicNetworkAccess=Disabled -o none
 
 echo "Event Hubs: default action Deny, trusted Microsoft services allowed"
 az eventhubs namespace network-rule-set update -g "$RG" --namespace-name "$EH_NS" \
-  --default-action Deny --enable-trusted-service-access true -o none
+  --public-network-access Disabled --default-action Deny --enable-trusted-service-access true -o none
 
 echo
 echo "A records registered by the private endpoints:"

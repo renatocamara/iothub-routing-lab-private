@@ -10,7 +10,7 @@ echo "Making sure the azure-iot extension is installed and current..."
 az extension add --name azure-iot --upgrade --only-show-errors
 
 echo "IoT Hub: $HUB ($HUB_SKU)"
-az iot hub create -n "$HUB" -g "$RG" -l "$LOCATION" --sku "$HUB_SKU" --partition-count 2 -o none
+az iot hub create -n "$HUB" -g "$RG" -l "$LOCATION" --sku "$HUB_SKU" --partition-count 2 --disable-local-auth false -o none
 echo "IoT Hub system assigned managed identity"
 az iot hub identity assign -n "$HUB" -g "$RG" --system-assigned -o none
 

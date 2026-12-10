@@ -38,7 +38,7 @@ flowchart LR
 | Resource | Purpose |
 | --- | --- |
 | Resource group `rg-iothub-routing-lab-<suffix>` | Holds everything the lab owns |
-| Spoke VNet (default `10.40.0.0/24`) with `snet-private-endpoints` | Private endpoints, DNS set to the hub resolver |
+| Spoke VNet (default `10.40.0.0/16`, private endpoints in `10.40.0.0/24`) with `snet-private-endpoints` | Private endpoints, DNS set to the hub resolver |
 | Peerings hub to spoke (gateway transit) and spoke to hub (use remote gateways) | Reach the spoke from your network through the hub VPN gateway |
 | IoT Hub `iothub-routing-lab-<suffix>` (S1) with system assigned identity | Routing under test, public network access disabled |
 | Device identity `sim-device-01` | Logical device used by the simulator |
@@ -84,6 +84,7 @@ Your network:
 Tools:
 
 - Bash (Linux, macOS or WSL on Windows) with the [Azure CLI](https://learn.microsoft.com/cli/azure/install-azure-cli); the deploy script installs or upgrades the `azure-iot` extension
+  - Git Bash on Windows also works with the Windows Azure CLI; `scripts/config.sh` sets `MSYS_NO_PATHCONV=1` so resource IDs are not converted to Windows paths
 - Python 3.9+
 
 Cost: IoT Hub S1, Event Hubs Standard and two private endpoints are billed while they exist. Run the cleanup script when you are done.

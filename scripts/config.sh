@@ -3,6 +3,9 @@
 # Environment specific values (subscriptions, hub network) live in lab.local.env at the repo root
 # (git ignored). Copy lab.local.env.example to lab.local.env and fill it in.
 
+# Git Bash on Windows: keep /subscriptions/... resource IDs from being converted to Windows paths
+export MSYS_NO_PATHCONV=1
+
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 [[ -f "$REPO_ROOT/lab.local.env" ]] && source "$REPO_ROOT/lab.local.env"
 
@@ -38,9 +41,9 @@ EP_HOTPATH="ep-hotpath"
 
 # ---- Spoke network ----------------------------------------------------------------------------
 SPOKE_VNET="${LAB_SPOKE_VNET:-vnet-iothub-routing-lab-$LAB_SUFFIX}"
-SPOKE_PREFIX="${LAB_SPOKE_PREFIX:-10.40.0.0/24}"
+SPOKE_PREFIX="${LAB_SPOKE_PREFIX:-10.40.0.0/16}"
 PE_SUBNET="snet-private-endpoints"
-PE_SUBNET_PREFIX="${LAB_PE_SUBNET_PREFIX:-10.40.0.0/27}"
+PE_SUBNET_PREFIX="${LAB_PE_SUBNET_PREFIX:-10.40.0.0/24}"
 # DNS server for the spoke: the inbound endpoint of the Private DNS Resolver in the hub.
 # Leave empty to keep Azure provided DNS (then the spoke must be linked to the zones some other way).
 SPOKE_DNS_SERVER="${SPOKE_DNS_SERVER:-}"
@@ -68,7 +71,7 @@ hub_mi()      { az iot hub show -n "$HUB" -g "$RG" --query identity.principalId 
 eh_ns_id()    { az eventhubs namespace show -n "$EH_NS" -g "$RG" --query id -o tsv; }
 
 listen_rule_cs() {  # connection string the consumer uses to read an event hub
-  az eventhubs eventhub authorization-rule keys list -n consumer-listen --eventhub-name "$1" \
+  az eventhubs eventhub authorization-rule keys list --name consumer-listen --eventhub-name "$1" \
     --namespace-name "$EH_NS" -g "$RG" --query primaryConnectionString -o tsv
 }
 
