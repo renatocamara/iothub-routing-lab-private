@@ -1,0 +1,3 @@
+# Keep LF line endings so the scripts run in bash even when cloned on Windows
+*.sh text eol=lf
+*.py text eol=lf

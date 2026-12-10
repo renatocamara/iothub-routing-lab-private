@@ -1,0 +1,11 @@
+# Local secrets and state produced by the lab scripts
+.env
+*.local.ps1
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Your environment specific values (subscription ids, hub names)
+lab.local.env
