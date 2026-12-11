@@ -5,7 +5,7 @@
 #     (privatelink.servicebus.windows.net) in the central zones.
 #   - private endpoint for the Event Hubs namespace (group namespace)
 #   - IoT Hub public network access disabled
-#   - Event Hubs firewall: deny by default, no IP rules, trusted Microsoft services allowed
+#   - Event Hubs public network access disabled, trusted Microsoft services allowed
 #     (IoT Hub reaches the namespace as a trusted service with its managed identity)
 set -euo pipefail
 source "$(dirname "$0")/config.sh"

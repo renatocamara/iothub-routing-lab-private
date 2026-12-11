@@ -13,6 +13,10 @@
 set -euo pipefail
 source "$(dirname "$0")/../config.sh"
 ROUTE=route-body-newevent-v1-to-listener
+case "${1:-}" in
+  ""|--revert) ;;
+  *) echo "Unknown option: $1 (use --revert)" >&2; exit 1 ;;
+esac
 
 if [[ "${1:-}" == "--revert" ]]; then
   az iot hub message-route delete -n "$HUB" -g "$RG" --route-name "$ROUTE" --yes -o none

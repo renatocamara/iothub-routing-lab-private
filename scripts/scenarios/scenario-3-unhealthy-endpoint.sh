@@ -9,7 +9,13 @@
 # (no option)               sends HeartbeatRequest messages and shows endpoint health.
 # --fix                     recreates what is missing (event hub and/or role assignment).
 #
+# Recommended sequence (the consumer listening with --seconds 1200 in another terminal):
+#   1. --break, then WAIT 5 to 10 minutes (the role removal takes time to apply)
+#   2. no option: send heartbeats; they do not show up on [hotpath] or [builtin]
+#   3. --fix: the messages IoT Hub was holding are delivered to [hotpath] once it can send again
 # Messages for an unhealthy endpoint are retried by IoT Hub. They do not go to events or to fallback.
+# The endpoint health API can stay "unknown"; compare d2c.telemetry.ingress.success with
+# d2c.telemetry.egress.success and d2c.endpoints.egress.eventHubs in diagnostics.sh instead.
 set -euo pipefail
 source "$(dirname "$0")/../config.sh"
 
@@ -25,8 +31,8 @@ case "${1:-}" in
     else
       echo "Unknown method: $method (use remove-role or delete-event-hub)" >&2; exit 1
     fi
-    echo "Broken. Now run this script without options to send traffic and watch the health change."
-    echo "The status can take several minutes to move from healthy to unhealthy (role changes also take time to apply)."
+    echo "Broken. Wait 5 to 10 minutes before sending: the role removal takes time to reach IoT Hub."
+    echo "Then run this script without options to send heartbeats."
     ;;
   --fix)
     exists="$(az eventhubs eventhub list --namespace-name "$EH_NS" -g "$RG" --query "[?name=='$EH_HOTPATH'].name" -o tsv)"
@@ -41,7 +47,7 @@ case "${1:-}" in
       echo "Granting Azure Event Hubs Data Sender to the IoT Hub identity again"
       grant_hub_sender
     fi
-    echo "Fixed. The endpoint goes back to healthy after IoT Hub retries successfully."
+    echo "Fixed. Messages IoT Hub was holding should now arrive on [hotpath] (it can take a few minutes)."
     ;;
   "")
     echo "Sending 5 HeartbeatRequest messages for the target SystemGuid..."
@@ -49,8 +55,10 @@ case "${1:-}" in
     echo
     "$(dirname "$0")/../diagnostics.sh" 30
     echo
-    echo "Look for an endpoint with status unhealthy or dead and a lastKnownError (for example Unauthorized or NotFound)."
-    echo "Those heartbeats will not appear on [builtin]: fallback only covers messages that match no route."
+    echo "Signals of a broken endpoint:"
+    echo "  - the heartbeats do not appear on [hotpath] nor on [builtin] (fallback only covers messages that match no route)"
+    echo "  - d2c.telemetry.ingress.success grows but d2c.telemetry.egress.success / d2c.endpoints.egress.eventHubs do not"
+    echo "  - endpoint health may show unhealthy or dead with a lastKnownError, but it can also stay unknown"
     ;;
   *)
     echo "Unknown option: $1" >&2; exit 1 ;;

@@ -3,11 +3,9 @@
 *.local.ps1
 
 # Python
-.venv/
+.venv*/
 __pycache__/
 *.pyc
 
 # Your environment specific values (subscription ids, hub names)
 lab.local.env
-.venv-wsl/
-.venv-u26/

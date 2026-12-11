@@ -86,8 +86,8 @@ grant_hub_sender() {  # lets the IoT Hub managed identity send to the Event Hubs
     --role "Azure Event Hubs Data Sender" --scope "$(eh_ns_id)" -o none
 }
 
-wait_for_consumer() {
+wait_for_consumer() {  # optional argument: how long the consumer should listen, in seconds
   echo "Start the consumer in another terminal first:"
-  echo "  python3 src/consume.py --endpoint all --seconds 120"
+  echo "  python3 src/consume.py --endpoint all --seconds ${1:-300}"
   read -r -p "Press Enter when the consumer is listening "
 }

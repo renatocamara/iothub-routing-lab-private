@@ -83,9 +83,22 @@ Your network:
 
 Tools:
 
-- Bash (Linux, macOS or WSL on Windows) with the [Azure CLI](https://learn.microsoft.com/cli/azure/install-azure-cli); the deploy script installs or upgrades the `azure-iot` extension
-  - Git Bash on Windows also works with the Windows Azure CLI; `scripts/config.sh` sets `MSYS_NO_PATHCONV=1` so resource IDs are not converted to Windows paths
-- Python 3.9+
+- Bash with the [Azure CLI](https://learn.microsoft.com/cli/azure/install-azure-cli); the deploy script installs or upgrades the `azure-iot` extension
+- Python 3.9+ with `venv`
+
+Tested with Azure CLI 2.94.1 and the `azure-iot` extension 1.0.0, from Git Bash and from WSL (Ubuntu 24.04 and 26.04).
+
+### Running on Windows: Git Bash or WSL
+
+Both work. Pick one and run everything (scripts, venv, consumer) from it, because each one has its own Azure CLI login and its own Python.
+
+| | Git Bash | WSL (Ubuntu) |
+| --- | --- | --- |
+| Azure CLI | The Windows `az`, already signed in | A separate Linux `az`: run `az login --tenant <tenant id>` and `az account set` inside WSL |
+| Path conversion | `scripts/config.sh` sets `MSYS_NO_PATHCONV=1` so `/subscriptions/...` IDs are not turned into Windows paths | Not needed |
+| Python venv | `python -m venv .venv` then `source .venv/Scripts/activate` | Install venv support first: `sudo apt install python3-full python3-venv`, then `python3 -m venv .venv-wsl` and `source .venv-wsl/bin/activate` |
+
+A venv created on Windows does not work in WSL and the other way around, so give each one its own folder (`.venv*/` is in `.gitignore`). On recent Ubuntu releases the system Python refuses `pip install` outside a venv, and without `python3-venv` the venv is created without pip.
 
 Cost: IoT Hub S1, Event Hubs Standard and two private endpoints are billed while they exist. Run the cleanup script when you are done.
 
@@ -99,7 +112,7 @@ az account set --subscription <lab subscription id>
 cp lab.local.env.example lab.local.env
 #   edit lab.local.env: suffix, lab subscription, spoke prefix, hub VNet, DNS zones, resolver IP
 
-# Python dependencies
+# Python dependencies (see "Running on Windows" for the Git Bash and WSL variants)
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r src/requirements.txt
@@ -123,7 +136,7 @@ nslookup ehns-routing-lab-<suffix>.servicebus.windows.net
 
 `04-export-env.sh` writes a `.env` file with connection strings for the Python tools. It is in `.gitignore`, keep it out of source control.
 
-Open a second terminal (same folder, venv activated) and leave the consumer running:
+Open a second terminal (same shell type, same folder, venv activated) and leave the consumer running. The scenario scripts pause until you press Enter, so start it first:
 
 ```bash
 python3 src/consume.py --endpoint all --seconds 300
@@ -165,7 +178,7 @@ Fix and compare:
 
 A message that matches several routes is delivered to each of their endpoints (once per endpoint), so enabling a route to `events` with the same condition makes the message go to both places.
 
-To send with the CLI simulator instead of Python, add `--use-cli`. It uses `az iot device simulate` with `--properties "ObjectType=...;ObjectVersion=...;SystemGuid=..."`.
+The only options of this scenario are `--apply-fix`, `--revert` and `--use-cli` (the `--break` / `--fix` options belong to scenario 3). To send with the CLI simulator instead of Python, add `--use-cli`. It uses `az iot device simulate` with `--properties "ObjectType=...;ObjectVersion=...;SystemGuid=..."`.
 
 ### 2. Routing fields in the body instead of application properties
 
@@ -194,15 +207,31 @@ Remove the extra route with `--revert`.
 
 ### 3. Unhealthy custom endpoint
 
+This one needs time between the steps. Keep the consumer listening for the whole run:
+
+```bash
+python3 src/consume.py --endpoint all --seconds 1200
+```
+
+Then, in the other terminal:
+
 ```bash
 ./scripts/scenarios/scenario-3-unhealthy-endpoint.sh --break   # removes the Data Sender role from the hub identity
-./scripts/scenarios/scenario-3-unhealthy-endpoint.sh           # sends heartbeats and runs diagnostics
+# wait 5 to 10 minutes: the role removal takes time to reach IoT Hub
+./scripts/scenarios/scenario-3-unhealthy-endpoint.sh           # sends 5 heartbeats and runs diagnostics
 ./scripts/scenarios/scenario-3-unhealthy-endpoint.sh --fix     # grants the role again (and recreates what is missing)
 ```
 
-Use `--break delete-event-hub` to simulate a missing destination instead of a permission problem (`--fix` recreates it; run `./scripts/04-export-env.sh` again afterwards).
+Running `--break`, the send and `--fix` back to back usually does not reproduce anything, because IoT Hub is still sending with the permissions it had a moment ago.
 
-Expected result: after some minutes the affected endpoint reports `unhealthy` (later `dead`) with a `lastKnownError`, and the heartbeats do not show up anywhere. They are not redirected to `events`, because fallback only handles messages that match no route. Losing the role or the trusted service exception after a migration is a realistic way to end up here.
+Expected result:
+
+- After the send, the heartbeats do not show up on `hotpath` nor on `builtin`. They are not redirected to `events`, because fallback only handles messages that match no route.
+- `diagnostics.sh` shows `d2c.telemetry.ingress.success` growing while `d2c.telemetry.egress.success` and `d2c.endpoints.egress.eventHubs` do not. This is the reliable signal.
+- After `--fix`, the messages IoT Hub was retrying are delivered to `hotpath` (it can take a few minutes).
+- Endpoint health can report `unhealthy` or `dead` with a `lastKnownError`, but in our runs it stayed `unknown` the whole time, even with messages delivered. Do not rely on it alone.
+
+Use `--break delete-event-hub` to simulate a missing destination instead of a permission problem (`--fix` recreates it; run `./scripts/04-export-env.sh` again afterwards). Losing the role or the trusted service exception after a migration is a realistic way to end up here.
 
 ## Diagnostics
 
@@ -212,7 +241,7 @@ Expected result: after some minutes the affected endpoint reports `unhealthy` (l
 
 It prints:
 
-1. **Endpoint health** from the [Get Endpoint Health](https://learn.microsoft.com/rest/api/iothub/iothubresource/getendpointhealth) REST API (called with `az rest`). Statuses: `healthy`, `unhealthy` (IoT Hub is retrying), `dead` (retries exhausted), `degraded`, `unknown` (no traffic yet).
+1. **Endpoint health** from the [Get Endpoint Health](https://learn.microsoft.com/rest/api/iothub/iothubresource/getendpointhealth) REST API (called with `az rest`). Statuses: `healthy`, `unhealthy` (IoT Hub is retrying), `dead` (retries exhausted), `degraded`, `unknown` (no traffic yet). In this lab it often stays `unknown` even while messages flow, so read it together with the metrics below.
 2. **Routing metrics**
 
    | Metric | Meaning |
@@ -226,7 +255,7 @@ It prints:
    | `d2c.endpoints.egress.builtIn.events` | Messages delivered to built-in events |
    | `d2c.endpoints.egress.eventHubs` | Messages delivered to Event Hub endpoints |
 
-   Metrics can take a few minutes to appear.
+   Metrics can take a few minutes to appear. Comparing `ingress.success` with `egress.success` and the per endpoint egress counters is the quickest way to see messages that arrived but were not delivered.
 3. Current routes and fallback state.
 
 Other useful tools:
@@ -269,7 +298,8 @@ Removes the private endpoint DNS records from the central zones, deletes the hub
 
 ## Notes
 
-- `scripts/02-private-endpoints.sh` closes the Event Hubs firewall with default action Deny plus the trusted services exception. The consumer still authenticates with a Listen SAS rule, over the private endpoint.
+- `scripts/02-private-endpoints.sh` disables public network access on Event Hubs and keeps the trusted services exception, which is what lets IoT Hub deliver through its managed identity. The namespace may still report `defaultAction: Allow`; with public access disabled that does not open anything. The consumer authenticates with a Listen SAS rule, over the private endpoint.
+- New IoT hubs created with recent Azure CLI versions have local (SAS) authentication disabled by default. `01-deploy-infra.sh` passes `--disable-local-auth false`, because the simulated device and the consumer use SAS connection strings.
 - The control plane (az commands that go through Azure Resource Manager) keeps working from anywhere. Data plane calls, such as `az iot hub device-identity` or `az iot device simulate`, need the private path once public access is off.
 - The consumer uses the `$Default` consumer group. If another reader uses the same group on the same endpoint, partitions are shared and each reader only sees part of the traffic. Use a dedicated consumer group per application when your Event Hubs tier allows it.
 - Routed messages are limited to 256 KB.

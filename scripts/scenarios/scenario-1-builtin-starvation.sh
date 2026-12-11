@@ -13,6 +13,10 @@
 set -euo pipefail
 source "$(dirname "$0")/../config.sh"
 MODE="${1:-}"
+case "$MODE" in
+  ""|--use-cli|--apply-fix|--revert) ;;
+  *) echo "Unknown option: $MODE (use --use-cli, --apply-fix or --revert)" >&2; exit 1 ;;
+esac
 
 if [[ "$MODE" == "--apply-fix" || "$MODE" == "--revert" ]]; then
   enabled=$([[ "$MODE" == "--apply-fix" ]] && echo true || echo false)
