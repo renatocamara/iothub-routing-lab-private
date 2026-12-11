@@ -9,3 +9,5 @@ __pycache__/
 
 # Your environment specific values (subscription ids, hub names)
 lab.local.env
+.venv-wsl/
+.venv-u26/
